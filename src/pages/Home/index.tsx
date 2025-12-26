@@ -145,10 +145,10 @@ export default function Home() {
   const [salary, setSalary] = useState<string>("");
 
   // Fixed recommended percentages
-  const fixedCosts = { min: 50, max: 60 };
+  const fixedCosts = { min: 50, max: 55 };
   const investments = { min: 5, max: 10 };
   const savings = { min: 5, max: 10 };
-  const guiltFree = { min: 20, max: 35 };
+  const guiltFree = { min: 20, max: 25 };
 
   const [expenses, setExpenses] = useState<CategoryExpenses>({
     fixedCosts: [],
