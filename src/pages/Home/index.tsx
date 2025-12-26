@@ -1,4 +1,5 @@
 import { useState } from "react";
+import jsPDF from "jspdf";
 
 interface Expense {
   id: string;
@@ -73,36 +74,46 @@ function ExpenseForm({
 interface ExpenseListProps {
   expenses: Expense[];
   onRemove: (id: string) => void;
-  allocated: number;
+  salary: number;
+  range: { min: number; max: number };
 }
 
-function ExpenseList({ expenses, onRemove, allocated }: ExpenseListProps) {
+function ExpenseList({ expenses, onRemove, salary, range }: ExpenseListProps) {
   const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const remaining = allocated - totalSpent;
+  const minAmount = (salary * range.min) / 100;
+  const maxAmount = (salary * range.max) / 100;
+  const isWithinRange = totalSpent >= minAmount && totalSpent <= maxAmount;
+  const isOverBudget = totalSpent > maxAmount;
+  const percentage =
+    salary > 0 ? ((totalSpent / salary) * 100).toFixed(1) : "0.0";
+
+  // Determine color based on spending status
+  const getStatusColor = () => {
+    if (isWithinRange) return "success";
+    if (isOverBudget) return "danger";
+    return "warning";
+  };
+
+  const statusColor = getStatusColor();
 
   return (
     <div>
       {expenses.length > 0 && (
         <div className="mb-2">
           <small className="text-muted">
-            Spent: £{totalSpent.toFixed(2)} / £{allocated.toFixed(2)}
+            Spent: £{totalSpent.toFixed(2)} ({percentage}%)
           </small>
           <div className="progress" style={{ height: "5px" }}>
             <div
-              className={`progress-bar ${
-                totalSpent > allocated ? "bg-danger" : "bg-success"
-              }`}
+              className={`progress-bar bg-${statusColor}`}
               style={{
-                width: `${Math.min((totalSpent / allocated) * 100, 100)}%`,
+                width: `${Math.min((totalSpent / maxAmount) * 100, 100)}%`,
               }}
             ></div>
           </div>
-          <small
-            className={`${remaining >= 0 ? "text-success" : "text-danger"}`}
-          >
-            {remaining >= 0
-              ? `£${remaining.toFixed(2)} remaining`
-              : `£${Math.abs(remaining).toFixed(2)} over budget`}
+          <small className={`text-${statusColor}`}>
+            Recommended: £{minAmount.toFixed(2)} - £{maxAmount.toFixed(2)} (
+            {range.min}-{range.max}%)
           </small>
         </div>
       )}
@@ -132,10 +143,12 @@ function ExpenseList({ expenses, onRemove, allocated }: ExpenseListProps) {
 
 export default function Home() {
   const [salary, setSalary] = useState<string>("");
-  const [fixedCosts, setFixedCosts] = useState<string>("50");
-  const [investments, setInvestments] = useState<string>("15");
-  const [savings, setSavings] = useState<string>("10");
-  const [guiltFree, setGuiltFree] = useState<string>("25");
+
+  // Fixed recommended percentages
+  const fixedCosts = { min: 50, max: 60 };
+  const investments = { min: 5, max: 10 };
+  const savings = { min: 5, max: 10 };
+  const guiltFree = { min: 20, max: 35 };
 
   const [expenses, setExpenses] = useState<CategoryExpenses>({
     fixedCosts: [],
@@ -171,19 +184,160 @@ export default function Home() {
     return expenses[category].reduce((sum, expense) => sum + expense.amount, 0);
   };
 
-  const totalPercentage =
-    Number(fixedCosts) +
-    Number(investments) +
-    Number(savings) +
-    Number(guiltFree);
-
   const salaryNum = Number(salary) || 0;
 
-  const calculations = {
-    fixedCosts: (salaryNum * Number(fixedCosts)) / 100,
-    investments: (salaryNum * Number(investments)) / 100,
-    savings: (salaryNum * Number(savings)) / 100,
-    guiltFree: (salaryNum * Number(guiltFree)) / 100,
+  // Helper function to check if spending is within recommended range
+  const isWithinRange = (
+    spent: number,
+    salary: number,
+    range: { min: number; max: number }
+  ) => {
+    const minAmount = (salary * range.min) / 100;
+    const maxAmount = (salary * range.max) / 100;
+    return {
+      isWithin: spent >= minAmount && spent <= maxAmount,
+      minAmount,
+      maxAmount,
+    };
+  };
+
+  const downloadPDF = () => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.width;
+    let yPosition = 20;
+
+    // Title
+    doc.setFontSize(20);
+    doc.setFont("helvetica", "bold");
+    doc.text("MoneyLox Budget Report", pageWidth / 2, yPosition, {
+      align: "center",
+    });
+
+    yPosition += 15;
+
+    // Salary
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Monthly Salary: £${salaryNum.toFixed(2)}`, 20, yPosition);
+
+    yPosition += 10;
+
+    // Recommended ranges
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.text("Recommended Budget Ranges", 20, yPosition);
+
+    yPosition += 8;
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+
+    const categories = [
+      { name: "Fixed Costs", range: fixedCosts },
+      { name: "Investments", range: investments },
+      { name: "Savings", range: savings },
+      { name: "Guilt Free", range: guiltFree },
+    ];
+
+    categories.forEach((cat) => {
+      doc.text(
+        `${cat.name}: ${cat.range.min}-${cat.range.max}%`,
+        20,
+        yPosition
+      );
+      yPosition += 6;
+    });
+
+    yPosition += 5;
+
+    // Expense details for each category
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.text("Your Spending", 20, yPosition);
+    yPosition += 10;
+
+    const expenseCategories: Array<{
+      title: string;
+      key: keyof CategoryExpenses;
+      range: { min: number; max: number };
+    }> = [
+      { title: "Fixed Costs", key: "fixedCosts", range: fixedCosts },
+      { title: "Investments", key: "investments", range: investments },
+      { title: "Savings", key: "savings", range: savings },
+      { title: "Guilt Free", key: "guiltFree", range: guiltFree },
+    ];
+
+    expenseCategories.forEach((category) => {
+      const categoryExpenses = expenses[category.key];
+      const totalSpent = getTotalSpent(category.key);
+      const rangeCheck = isWithinRange(totalSpent, salaryNum, category.range);
+      const percentage =
+        salaryNum > 0 ? ((totalSpent / salaryNum) * 100).toFixed(1) : "0.0";
+
+      doc.setFontSize(12);
+      doc.setFont("helvetica", "bold");
+      doc.text(category.title, 20, yPosition);
+      yPosition += 6;
+
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text(
+        `Spent: £${totalSpent.toFixed(2)} (${percentage}%)`,
+        25,
+        yPosition
+      );
+      yPosition += 5;
+
+      doc.text(
+        `Recommended: £${rangeCheck.minAmount.toFixed(
+          2
+        )} - £${rangeCheck.maxAmount.toFixed(2)}`,
+        25,
+        yPosition
+      );
+      yPosition += 5;
+
+      doc.setFont("helvetica", rangeCheck.isWithin ? "normal" : "bold");
+      doc.text(
+        rangeCheck.isWithin
+          ? "✓ Within recommended range"
+          : "✗ Outside recommended range",
+        25,
+        yPosition
+      );
+      doc.setFont("helvetica", "normal");
+      yPosition += 6;
+
+      if (categoryExpenses.length > 0) {
+        categoryExpenses.forEach((expense) => {
+          if (yPosition > 270) {
+            doc.addPage();
+            yPosition = 20;
+          }
+          doc.text(
+            `  • ${expense.name}: £${expense.amount.toFixed(2)}`,
+            25,
+            yPosition
+          );
+          yPosition += 5;
+        });
+      } else {
+        doc.setFont("helvetica", "italic");
+        doc.text("  No expenses added", 25, yPosition);
+        doc.setFont("helvetica", "normal");
+        yPosition += 5;
+      }
+
+      yPosition += 5;
+
+      if (yPosition > 270) {
+        doc.addPage();
+        yPosition = 20;
+      }
+    });
+
+    // Save the PDF
+    const date = new Date().toISOString().split("T")[0];
+    doc.save(`MoneyLox-Budget-${date}.pdf`);
   };
 
   return (
@@ -210,126 +364,18 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="alert alert-info" role="alert">
-            <h5 className="alert-heading">Recommended Budget Split</h5>
-            <ul>
-              <li>
-                <strong>50–60%</strong> → Fixed Costs (rent, bills, essentials)
-              </li>
-              <li>
-                <strong>5–10%</strong> → Investments
-              </li>
-              <li>
-                <strong>5–10%</strong> → Savings
-              </li>
-              <li>
-                <strong>20–35%</strong> → Guilt-Free Spending
-              </li>
-            </ul>
-            <hr />
-            <p className="mb-0">
-              Stay on track and adjust based on your lifestyle.
-              <a
-                className="ms-1"
-                href="https://www.youtube.com/watch?v=zzYpMBjbPlc&t=10s"
-                target="_blank"
-              >
-                Reference
-              </a>
-            </p>
-          </div>
-
-          <div className="card shadow-sm mb-4">
-            <div className="card-body">
-              <h5 className="card-title mb-3">Budget Percentages</h5>
-
-              <div className="mb-3">
-                <label className="form-label d-flex justify-content-between">
-                  <span>Fixed Costs</span>
-                  <span className="text-primary fw-bold">{fixedCosts}%</span>
-                </label>
-                <input
-                  type="range"
-                  className="form-range"
-                  min="0"
-                  max="100"
-                  value={fixedCosts}
-                  onChange={(e) => setFixedCosts(e.target.value)}
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label d-flex justify-content-between">
-                  <span>Investments</span>
-                  <span className="text-primary fw-bold">{investments}%</span>
-                </label>
-                <input
-                  type="range"
-                  className="form-range"
-                  min="0"
-                  max="100"
-                  value={investments}
-                  onChange={(e) => setInvestments(e.target.value)}
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label d-flex justify-content-between">
-                  <span>Savings</span>
-                  <span className="text-primary fw-bold">{savings}%</span>
-                </label>
-                <input
-                  type="range"
-                  className="form-range"
-                  min="0"
-                  max="100"
-                  value={savings}
-                  onChange={(e) => setSavings(e.target.value)}
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label d-flex justify-content-between">
-                  <span>Guilt Free</span>
-                  <span className="text-primary fw-bold">{guiltFree}%</span>
-                </label>
-                <input
-                  type="range"
-                  className="form-range"
-                  min="0"
-                  max="100"
-                  value={guiltFree}
-                  onChange={(e) => setGuiltFree(e.target.value)}
-                />
-              </div>
-
-              <div className="mt-4">
-                <div
-                  className={`alert ${
-                    totalPercentage === 100
-                      ? "alert-success"
-                      : totalPercentage > 100
-                      ? "alert-danger"
-                      : "alert-warning"
-                  } mb-0`}
-                >
-                  <strong>Total: {totalPercentage}%</strong>
-                  {totalPercentage !== 100 && (
-                    <span className="ms-2">
-                      {totalPercentage > 100
-                        ? `(${totalPercentage - 100}% over budget)`
-                        : `(${100 - totalPercentage}% remaining)`}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
           {salaryNum > 0 && (
             <div className="card shadow-sm">
               <div className="card-body">
-                <h5 className="card-title mb-3">Your Budget Breakdown</h5>
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h5 className="card-title mb-0">Your Budget Breakdown</h5>
+                  <button
+                    onClick={downloadPDF}
+                    className="btn btn-success btn-sm"
+                  >
+                    Download PDF Report
+                  </button>
+                </div>
 
                 <div className="row g-3">
                   {/* Fixed Costs */}
@@ -337,10 +383,19 @@ export default function Home() {
                     <div className="card bg-light">
                       <div className="card-body">
                         <h6 className="text-muted mb-1">Fixed Costs</h6>
-                        <h3 className="mb-0">
-                          £{calculations.fixedCosts.toFixed(2)}
+                        <h3 className="mb-1">
+                          £
+                          {Math.max(
+                            0,
+                            (salaryNum * fixedCosts.max) / 100 -
+                              getTotalSpent("fixedCosts")
+                          ).toFixed(2)}
                         </h3>
-                        <small className="text-muted">{fixedCosts}%</small>
+                        <small className="text-muted">Remaining to spend</small>
+                        <br />
+                        <small className="text-muted">
+                          Recommended: {fixedCosts.min}-{fixedCosts.max}%
+                        </small>
 
                         <div className="mt-3">
                           <ExpenseForm
@@ -351,7 +406,8 @@ export default function Home() {
                           <ExpenseList
                             expenses={expenses.fixedCosts}
                             onRemove={(id) => removeExpense("fixedCosts", id)}
-                            allocated={calculations.fixedCosts}
+                            salary={salaryNum}
+                            range={fixedCosts}
                           />
                         </div>
                       </div>
@@ -363,10 +419,19 @@ export default function Home() {
                     <div className="card bg-light">
                       <div className="card-body">
                         <h6 className="text-muted mb-1">Investments</h6>
-                        <h3 className="mb-0">
-                          £{calculations.investments.toFixed(2)}
+                        <h3 className="mb-1">
+                          £
+                          {Math.max(
+                            0,
+                            (salaryNum * investments.max) / 100 -
+                              getTotalSpent("investments")
+                          ).toFixed(2)}
                         </h3>
-                        <small className="text-muted">{investments}%</small>
+                        <small className="text-muted">Remaining to spend</small>
+                        <br />
+                        <small className="text-muted">
+                          Recommended: {investments.min}-{investments.max}%
+                        </small>
 
                         <div className="mt-3">
                           <ExpenseForm
@@ -377,7 +442,8 @@ export default function Home() {
                           <ExpenseList
                             expenses={expenses.investments}
                             onRemove={(id) => removeExpense("investments", id)}
-                            allocated={calculations.investments}
+                            salary={salaryNum}
+                            range={investments}
                           />
                         </div>
                       </div>
@@ -389,10 +455,19 @@ export default function Home() {
                     <div className="card bg-light">
                       <div className="card-body">
                         <h6 className="text-muted mb-1">Savings</h6>
-                        <h3 className="mb-0">
-                          £{calculations.savings.toFixed(2)}
+                        <h3 className="mb-1">
+                          £
+                          {Math.max(
+                            0,
+                            (salaryNum * savings.max) / 100 -
+                              getTotalSpent("savings")
+                          ).toFixed(2)}
                         </h3>
-                        <small className="text-muted">{savings}%</small>
+                        <small className="text-muted">Remaining to spend</small>
+                        <br />
+                        <small className="text-muted">
+                          Recommended: {savings.min}-{savings.max}%
+                        </small>
 
                         <div className="mt-3">
                           <ExpenseForm
@@ -403,7 +478,8 @@ export default function Home() {
                           <ExpenseList
                             expenses={expenses.savings}
                             onRemove={(id) => removeExpense("savings", id)}
-                            allocated={calculations.savings}
+                            salary={salaryNum}
+                            range={savings}
                           />
                         </div>
                       </div>
@@ -415,10 +491,19 @@ export default function Home() {
                     <div className="card bg-light">
                       <div className="card-body">
                         <h6 className="text-muted mb-1">Guilt Free</h6>
-                        <h3 className="mb-0">
-                          £{calculations.guiltFree.toFixed(2)}
+                        <h3 className="mb-1">
+                          £
+                          {Math.max(
+                            0,
+                            (salaryNum * guiltFree.max) / 100 -
+                              getTotalSpent("guiltFree")
+                          ).toFixed(2)}
                         </h3>
-                        <small className="text-muted">{guiltFree}%</small>
+                        <small className="text-muted">Remaining to spend</small>
+                        <br />
+                        <small className="text-muted">
+                          Recommended: {guiltFree.min}-{guiltFree.max}%
+                        </small>
 
                         <div className="mt-3">
                           <ExpenseForm
@@ -429,13 +514,49 @@ export default function Home() {
                           <ExpenseList
                             expenses={expenses.guiltFree}
                             onRemove={(id) => removeExpense("guiltFree", id)}
-                            allocated={calculations.guiltFree}
+                            salary={salaryNum}
+                            range={guiltFree}
                           />
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
+
+                {/* Total Spend Summary */}
+                {(() => {
+                  const totalSpent =
+                    getTotalSpent("fixedCosts") +
+                    getTotalSpent("investments") +
+                    getTotalSpent("savings") +
+                    getTotalSpent("guiltFree");
+                  const isOverLimit = totalSpent > salaryNum;
+                  const bgColor = isOverLimit ? "bg-danger" : "bg-success";
+
+                  return (
+                    <div className={`card ${bgColor} text-white mt-3`}>
+                      <div className="card-body">
+                        <div className="row align-items-center">
+                          <div className="col-md-6">
+                            <h5 className="mb-1">Total Spend</h5>
+                            <h2 className="mb-0">£{totalSpent.toFixed(2)}</h2>
+                          </div>
+                          <div className="col-md-6 text-md-end">
+                            <small className="d-block">
+                              {salaryNum > 0 &&
+                                ((totalSpent / salaryNum) * 100).toFixed(1)}
+                              % of salary
+                            </small>
+                            <small className="d-block">
+                              Remaining: £
+                              {Math.max(0, salaryNum - totalSpent).toFixed(2)}
+                            </small>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
