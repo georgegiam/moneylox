@@ -1,5 +1,8 @@
 import { useState } from "react";
 import jsPDF from "jspdf";
+import { useAuth } from "../../contexts/AuthContext";
+import Login from "../../components/Auth/Login";
+import Signup from "../../components/Auth/Signup";
 
 interface Expense {
   id: string;
@@ -142,6 +145,9 @@ function ExpenseList({ expenses, onRemove, salary, range }: ExpenseListProps) {
 }
 
 export default function Home() {
+  const { isAuthenticated, user, logout } = useAuth();
+  const [showLogin, setShowLogin] = useState(false);
+  const [showSignup, setShowSignup] = useState(false);
   const [salary, setSalary] = useState<string>("");
 
   // Fixed recommended percentages
@@ -344,7 +350,42 @@ export default function Home() {
     <div className="container py-5">
       <div className="row justify-content-center">
         <div className="col-lg-8">
-          <h1 className="text-center mb-4">MoneyLox Budget Calculator</h1>
+          <div className="d-flex justify-content-between align-items-center mb-4">
+            <h1 className="mb-0">MoneyLox Budget Calculator</h1>
+            {!isAuthenticated ? (
+              <div>
+                <button onClick={() => setShowLogin(true)} className="btn btn-outline-primary me-2">
+                  Login
+                </button>
+                <button onClick={() => setShowSignup(true)} className="btn btn-success">
+                  Sign Up
+                </button>
+              </div>
+            ) : (
+              <div className="d-flex align-items-center">
+                <span className="me-3 text-muted">
+                  {user?.signInDetails?.loginId || 'User'}
+                </span>
+                <button onClick={logout} className="btn btn-outline-secondary btn-sm">
+                  Logout
+                </button>
+              </div>
+            )}
+          </div>
+
+          {!isAuthenticated && (
+            <div className="alert alert-info mb-4" role="alert">
+              <strong>Guest Mode:</strong> You can view budget recommendations, but you need to{' '}
+              <button onClick={() => setShowLogin(true)} className="btn btn-link p-0 align-baseline">
+                login
+              </button>{' '}
+              or{' '}
+              <button onClick={() => setShowSignup(true)} className="btn btn-link p-0 align-baseline">
+                sign up
+              </button>{' '}
+              to track expenses.
+            </div>
+          )}
 
           <div className="card shadow-sm mb-3">
             <div className="card-body">
@@ -398,17 +439,23 @@ export default function Home() {
                         </small>
 
                         <div className="mt-3">
-                          <ExpenseForm
-                            category="fixedCosts"
-                            onAddExpense={addExpense}
-                            placeholder="e.g., Rent, Mortgage"
-                          />
-                          <ExpenseList
-                            expenses={expenses.fixedCosts}
-                            onRemove={(id) => removeExpense("fixedCosts", id)}
-                            salary={salaryNum}
-                            range={fixedCosts}
-                          />
+                          {isAuthenticated ? (
+                            <>
+                              <ExpenseForm
+                                category="fixedCosts"
+                                onAddExpense={addExpense}
+                                placeholder="e.g., Rent, Mortgage"
+                              />
+                              <ExpenseList
+                                expenses={expenses.fixedCosts}
+                                onRemove={(id) => removeExpense("fixedCosts", id)}
+                                salary={salaryNum}
+                                range={fixedCosts}
+                              />
+                            </>
+                          ) : (
+                            <small className="text-muted">Login to track expenses</small>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -434,17 +481,23 @@ export default function Home() {
                         </small>
 
                         <div className="mt-3">
-                          <ExpenseForm
-                            category="investments"
-                            onAddExpense={addExpense}
-                            placeholder="e.g., Stocks, Funds"
-                          />
-                          <ExpenseList
-                            expenses={expenses.investments}
-                            onRemove={(id) => removeExpense("investments", id)}
-                            salary={salaryNum}
-                            range={investments}
-                          />
+                          {isAuthenticated ? (
+                            <>
+                              <ExpenseForm
+                                category="investments"
+                                onAddExpense={addExpense}
+                                placeholder="e.g., Stocks, Funds"
+                              />
+                              <ExpenseList
+                                expenses={expenses.investments}
+                                onRemove={(id) => removeExpense("investments", id)}
+                                salary={salaryNum}
+                                range={investments}
+                              />
+                            </>
+                          ) : (
+                            <small className="text-muted">Login to track expenses</small>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -470,17 +523,23 @@ export default function Home() {
                         </small>
 
                         <div className="mt-3">
-                          <ExpenseForm
-                            category="savings"
-                            onAddExpense={addExpense}
-                            placeholder="e.g., Emergency Fund"
-                          />
-                          <ExpenseList
-                            expenses={expenses.savings}
-                            onRemove={(id) => removeExpense("savings", id)}
-                            salary={salaryNum}
-                            range={savings}
-                          />
+                          {isAuthenticated ? (
+                            <>
+                              <ExpenseForm
+                                category="savings"
+                                onAddExpense={addExpense}
+                                placeholder="e.g., Emergency Fund"
+                              />
+                              <ExpenseList
+                                expenses={expenses.savings}
+                                onRemove={(id) => removeExpense("savings", id)}
+                                salary={salaryNum}
+                                range={savings}
+                              />
+                            </>
+                          ) : (
+                            <small className="text-muted">Login to track expenses</small>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -506,17 +565,23 @@ export default function Home() {
                         </small>
 
                         <div className="mt-3">
-                          <ExpenseForm
-                            category="guiltFree"
-                            onAddExpense={addExpense}
-                            placeholder="e.g., Entertainment"
-                          />
-                          <ExpenseList
-                            expenses={expenses.guiltFree}
-                            onRemove={(id) => removeExpense("guiltFree", id)}
-                            salary={salaryNum}
-                            range={guiltFree}
-                          />
+                          {isAuthenticated ? (
+                            <>
+                              <ExpenseForm
+                                category="guiltFree"
+                                onAddExpense={addExpense}
+                                placeholder="e.g., Entertainment"
+                              />
+                              <ExpenseList
+                                expenses={expenses.guiltFree}
+                                onRemove={(id) => removeExpense("guiltFree", id)}
+                                salary={salaryNum}
+                                range={guiltFree}
+                              />
+                            </>
+                          ) : (
+                            <small className="text-muted">Login to track expenses</small>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -562,6 +627,26 @@ export default function Home() {
           )}
         </div>
       </div>
+
+      {showLogin && (
+        <Login
+          onSwitchToSignup={() => {
+            setShowLogin(false);
+            setShowSignup(true);
+          }}
+          onClose={() => setShowLogin(false)}
+        />
+      )}
+
+      {showSignup && (
+        <Signup
+          onSwitchToLogin={() => {
+            setShowSignup(false);
+            setShowLogin(true);
+          }}
+          onClose={() => setShowSignup(false)}
+        />
+      )}
     </div>
   );
 }
