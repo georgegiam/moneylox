@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import jsPDF from "jspdf";
 import { useAuth } from "../../contexts/AuthContext";
 import Login from "../../components/Auth/Login";
 import Signup from "../../components/Auth/Signup";
+import { saveExpense, getUserExpenses, deleteExpense } from "../../services/dynamodb";
 
 interface Expense {
   id: string;
@@ -149,6 +150,7 @@ export default function Home() {
   const [showLogin, setShowLogin] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
   const [salary, setSalary] = useState<string>("");
+  const [loadingExpenses, setLoadingExpenses] = useState(false);
 
   // Fixed recommended percentages
   const fixedCosts = { min: 50, max: 55 };
@@ -163,7 +165,54 @@ export default function Home() {
     guiltFree: [],
   });
 
-  const addExpense = (
+  // Load expenses when user logs in
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      loadExpenses();
+    } else {
+      // Clear expenses when logged out
+      setExpenses({
+        fixedCosts: [],
+        investments: [],
+        savings: [],
+        guiltFree: [],
+      });
+    }
+  }, [isAuthenticated, user]);
+
+  async function loadExpenses() {
+    if (!user?.userId) return;
+
+    setLoadingExpenses(true);
+    try {
+      const userExpenses = await getUserExpenses(user.userId);
+
+      // Group expenses by category
+      const categorized: CategoryExpenses = {
+        fixedCosts: [],
+        investments: [],
+        savings: [],
+        guiltFree: [],
+      };
+
+      userExpenses.forEach((expense) => {
+        const simpleExpense: Expense = {
+          id: expense.id,
+          name: expense.name,
+          amount: expense.amount,
+        };
+        categorized[expense.category].push(simpleExpense);
+      });
+
+      setExpenses(categorized);
+    } catch (error) {
+      console.error('Error loading expenses:', error);
+    } finally {
+      setLoadingExpenses(false);
+    }
+  }
+
+  const addExpense = async (
     category: keyof CategoryExpenses,
     name: string,
     amount: number
@@ -173,17 +222,51 @@ export default function Home() {
       name,
       amount,
     };
+
+    // Optimistically update UI
     setExpenses((prev) => ({
       ...prev,
       [category]: [...prev[category], newExpense],
     }));
+
+    // Save to DynamoDB if authenticated
+    if (isAuthenticated && user?.userId) {
+      try {
+        await saveExpense(user.userId, category, name, amount, newExpense.id);
+      } catch (error) {
+        console.error('Error saving expense:', error);
+        // Revert on error
+        setExpenses((prev) => ({
+          ...prev,
+          [category]: prev[category].filter((e) => e.id !== newExpense.id),
+        }));
+        alert('Failed to save expense. Please try again.');
+      }
+    }
   };
 
-  const removeExpense = (category: keyof CategoryExpenses, id: string) => {
+  const removeExpense = async (category: keyof CategoryExpenses, id: string) => {
+    // Optimistically update UI
+    const oldExpenses = expenses[category];
     setExpenses((prev) => ({
       ...prev,
       [category]: prev[category].filter((expense) => expense.id !== id),
     }));
+
+    // Delete from DynamoDB if authenticated
+    if (isAuthenticated && user?.userId) {
+      try {
+        await deleteExpense(user.userId, id);
+      } catch (error) {
+        console.error('Error deleting expense:', error);
+        // Revert on error
+        setExpenses((prev) => ({
+          ...prev,
+          [category]: oldExpenses,
+        }));
+        alert('Failed to delete expense. Please try again.');
+      }
+    }
   };
 
   const getTotalSpent = (category: keyof CategoryExpenses): number => {
@@ -440,19 +523,28 @@ export default function Home() {
 
                         <div className="mt-3">
                           {isAuthenticated ? (
-                            <>
-                              <ExpenseForm
-                                category="fixedCosts"
-                                onAddExpense={addExpense}
-                                placeholder="e.g., Rent, Mortgage"
-                              />
-                              <ExpenseList
-                                expenses={expenses.fixedCosts}
-                                onRemove={(id) => removeExpense("fixedCosts", id)}
-                                salary={salaryNum}
-                                range={fixedCosts}
-                              />
-                            </>
+                            loadingExpenses ? (
+                              <div className="text-center py-3">
+                                <div className="spinner-border spinner-border-sm" role="status">
+                                  <span className="visually-hidden">Loading...</span>
+                                </div>
+                                <small className="d-block text-muted mt-2">Loading expenses...</small>
+                              </div>
+                            ) : (
+                              <>
+                                <ExpenseForm
+                                  category="fixedCosts"
+                                  onAddExpense={addExpense}
+                                  placeholder="e.g., Rent, Mortgage"
+                                />
+                                <ExpenseList
+                                  expenses={expenses.fixedCosts}
+                                  onRemove={(id) => removeExpense("fixedCosts", id)}
+                                  salary={salaryNum}
+                                  range={fixedCosts}
+                                />
+                              </>
+                            )
                           ) : (
                             <small className="text-muted">Login to track expenses</small>
                           )}
@@ -482,19 +574,27 @@ export default function Home() {
 
                         <div className="mt-3">
                           {isAuthenticated ? (
-                            <>
-                              <ExpenseForm
-                                category="investments"
-                                onAddExpense={addExpense}
-                                placeholder="e.g., Stocks, Funds"
-                              />
-                              <ExpenseList
-                                expenses={expenses.investments}
-                                onRemove={(id) => removeExpense("investments", id)}
-                                salary={salaryNum}
-                                range={investments}
-                              />
-                            </>
+                            loadingExpenses ? (
+                              <div className="text-center py-3">
+                                <div className="spinner-border spinner-border-sm" role="status">
+                                  <span className="visually-hidden">Loading...</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <ExpenseForm
+                                  category="investments"
+                                  onAddExpense={addExpense}
+                                  placeholder="e.g., Stocks, Funds"
+                                />
+                                <ExpenseList
+                                  expenses={expenses.investments}
+                                  onRemove={(id) => removeExpense("investments", id)}
+                                  salary={salaryNum}
+                                  range={investments}
+                                />
+                              </>
+                            )
                           ) : (
                             <small className="text-muted">Login to track expenses</small>
                           )}
@@ -524,19 +624,27 @@ export default function Home() {
 
                         <div className="mt-3">
                           {isAuthenticated ? (
-                            <>
-                              <ExpenseForm
-                                category="savings"
-                                onAddExpense={addExpense}
-                                placeholder="e.g., Emergency Fund"
-                              />
-                              <ExpenseList
-                                expenses={expenses.savings}
-                                onRemove={(id) => removeExpense("savings", id)}
-                                salary={salaryNum}
-                                range={savings}
-                              />
-                            </>
+                            loadingExpenses ? (
+                              <div className="text-center py-3">
+                                <div className="spinner-border spinner-border-sm" role="status">
+                                  <span className="visually-hidden">Loading...</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <ExpenseForm
+                                  category="savings"
+                                  onAddExpense={addExpense}
+                                  placeholder="e.g., Emergency Fund"
+                                />
+                                <ExpenseList
+                                  expenses={expenses.savings}
+                                  onRemove={(id) => removeExpense("savings", id)}
+                                  salary={salaryNum}
+                                  range={savings}
+                                />
+                              </>
+                            )
                           ) : (
                             <small className="text-muted">Login to track expenses</small>
                           )}
@@ -566,19 +674,27 @@ export default function Home() {
 
                         <div className="mt-3">
                           {isAuthenticated ? (
-                            <>
-                              <ExpenseForm
-                                category="guiltFree"
-                                onAddExpense={addExpense}
-                                placeholder="e.g., Entertainment"
-                              />
-                              <ExpenseList
-                                expenses={expenses.guiltFree}
-                                onRemove={(id) => removeExpense("guiltFree", id)}
-                                salary={salaryNum}
-                                range={guiltFree}
-                              />
-                            </>
+                            loadingExpenses ? (
+                              <div className="text-center py-3">
+                                <div className="spinner-border spinner-border-sm" role="status">
+                                  <span className="visually-hidden">Loading...</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <ExpenseForm
+                                  category="guiltFree"
+                                  onAddExpense={addExpense}
+                                  placeholder="e.g., Entertainment"
+                                />
+                                <ExpenseList
+                                  expenses={expenses.guiltFree}
+                                  onRemove={(id) => removeExpense("guiltFree", id)}
+                                  salary={salaryNum}
+                                  range={guiltFree}
+                                />
+                              </>
+                            )
                           ) : (
                             <small className="text-muted">Login to track expenses</small>
                           )}
