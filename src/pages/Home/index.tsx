@@ -147,8 +147,6 @@ function ExpenseList({ expenses, onRemove, salary, range }: ExpenseListProps) {
 
 export default function Home() {
   const { isAuthenticated, user, logout } = useAuth();
-  const [showLogin, setShowLogin] = useState(false);
-  const [showSignup, setShowSignup] = useState(false);
   const [salary, setSalary] = useState<string>("");
   const [loadingExpenses, setLoadingExpenses] = useState(false);
 
@@ -437,10 +435,10 @@ export default function Home() {
             <h1 className="mb-0">MoneyLox Budget Calculator</h1>
             {!isAuthenticated ? (
               <div>
-                <button onClick={() => setShowLogin(true)} className="btn btn-outline-primary me-2">
+                <button type="button" className="btn btn-outline-primary me-2" data-bs-toggle="modal" data-bs-target="#loginModal">
                   Login
                 </button>
-                <button onClick={() => setShowSignup(true)} className="btn btn-success">
+                <button type="button" className="btn btn-success" data-bs-toggle="modal" data-bs-target="#signupModal">
                   Sign Up
                 </button>
               </div>
@@ -459,11 +457,11 @@ export default function Home() {
           {!isAuthenticated && (
             <div className="alert alert-info mb-4" role="alert">
               <strong>Guest Mode:</strong> You can view budget recommendations, but you need to{' '}
-              <button onClick={() => setShowLogin(true)} className="btn btn-link p-0 align-baseline">
+              <button type="button" className="btn btn-link p-0 align-baseline" data-bs-toggle="modal" data-bs-target="#loginModal">
                 login
               </button>{' '}
               or{' '}
-              <button onClick={() => setShowSignup(true)} className="btn btn-link p-0 align-baseline">
+              <button type="button" className="btn btn-link p-0 align-baseline" data-bs-toggle="modal" data-bs-target="#signupModal">
                 sign up
               </button>{' '}
               to track expenses.
@@ -744,25 +742,29 @@ export default function Home() {
         </div>
       </div>
 
-      {showLogin && (
-        <Login
-          onSwitchToSignup={() => {
-            setShowLogin(false);
-            setShowSignup(true);
-          }}
-          onClose={() => setShowLogin(false)}
-        />
-      )}
+      <Login
+        onSwitchToSignup={() => {
+          const loginModal = document.getElementById('loginModal');
+          const signupModal = document.getElementById('signupModal');
+          if (loginModal && signupModal) {
+            const bootstrap = (window as any).bootstrap;
+            bootstrap.Modal.getInstance(loginModal)?.hide();
+            new bootstrap.Modal(signupModal).show();
+          }
+        }}
+      />
 
-      {showSignup && (
-        <Signup
-          onSwitchToLogin={() => {
-            setShowSignup(false);
-            setShowLogin(true);
-          }}
-          onClose={() => setShowSignup(false)}
-        />
-      )}
+      <Signup
+        onSwitchToLogin={() => {
+          const loginModal = document.getElementById('loginModal');
+          const signupModal = document.getElementById('signupModal');
+          if (loginModal && signupModal) {
+            const bootstrap = (window as any).bootstrap;
+            bootstrap.Modal.getInstance(signupModal)?.hide();
+            new bootstrap.Modal(loginModal).show();
+          }
+        }}
+      />
     </div>
   );
 }

@@ -1,42 +1,64 @@
-import { useState } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useState } from "react";
+import { useAuth } from "../../contexts/AuthContext";
 
 interface LoginProps {
   onSwitchToSignup: () => void;
-  onClose: () => void;
 }
 
-export default function Login({ onSwitchToSignup, onClose }: LoginProps) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+export default function Login({ onSwitchToSignup }: LoginProps) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
+    setError("");
     setLoading(true);
 
     try {
       await login(email, password);
-      onClose();
+      // Close modal on successful login
+      const loginModal = document.getElementById("loginModal");
+      if (loginModal) {
+        const bootstrap = (window as any).bootstrap;
+        bootstrap.Modal.getInstance(loginModal)?.hide();
+      }
     } catch (err: any) {
-      setError(err.message || 'Failed to login. Please check your credentials.');
+      setError(
+        err.message || "Failed to login. Please check your credentials."
+      );
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-      <div className="modal-dialog modal-dialog-centered">
+    <div
+      className="modal fade"
+      id="loginModal"
+      tabIndex={-1}
+      aria-labelledby="loginModalLabel"
+      aria-hidden="true"
+    >
+      <div className="modal-dialog">
         <div className="modal-content">
           <div className="modal-header">
             <div className="w-100 text-center">
-              <h5 className="modal-title">Login to MoneyLox</h5>
-              <p className="text-muted small mb-0">Track your expenses across categories</p>
+              <h5 className="modal-title" id="loginModalLabel">
+                Login to MoneyLox
+              </h5>
+              <p className="text-muted small mb-0">
+                Track your expenses across categories
+              </p>
             </div>
+            <button
+              type="button"
+              className="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            ></button>
           </div>
           <div className="modal-body">
             {error && (
@@ -70,20 +92,28 @@ export default function Login({ onSwitchToSignup, onClose }: LoginProps) {
                 />
               </div>
 
-              <button type="submit" className="btn btn-success w-100" disabled={loading}>
-                {loading ? 'Logging in...' : 'Login'}
+              <button
+                type="submit"
+                className="btn btn-success w-100"
+                disabled={loading}
+              >
+                {loading ? "Logging in..." : "Login"}
               </button>
             </form>
 
             <p className="text-center mt-3 mb-0">
-              Don't have an account?{' '}
+              Don't have an account?{" "}
               <button onClick={onSwitchToSignup} className="btn btn-link p-0">
                 Sign up
               </button>
             </p>
           </div>
           <div className="modal-footer">
-            <button onClick={onClose} className="btn btn-outline-secondary w-100">
+            <button
+              type="button"
+              className="btn btn-outline-secondary w-100"
+              data-bs-dismiss="modal"
+            >
               Continue as Guest
             </button>
           </div>
