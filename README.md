@@ -1,73 +1,86 @@
-# React + TypeScript + Vite
+# Moneylox
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A personal budgeting web app built around a conscious-spending plan: enter your
+monthly income, add expenses across four buckets, and see how your spending
+compares to recommended percentage targets in real time. Export a summary to PDF.
 
-Currently, two official plugins are available:
+The four categories and their recommended shares of income:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Category      | Recommended % of income |
+| ------------- | ----------------------- |
+| Fixed costs   | 50–55%                  |
+| Investments   | 5–10%                   |
+| Savings       | 5–10%                   |
+| Guilt-free    | 20–25%                  |
 
-## React Compiler
+## Tech stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **React 19** + **TypeScript** + **Vite**
+- **Bootstrap 5** for styling (loaded via CDN in `index.html`)
+- **AWS Amplify + Amazon Cognito** for authentication
+- **Amazon DynamoDB** for expense storage (accessed with temporary credentials
+  vended by a Cognito Identity Pool)
+- **jsPDF** for PDF export
+- **React Router** for routing
 
-## Expanding the ESLint configuration
+## Prerequisites
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- Node.js 18+ and npm
+- An AWS account with the backend resources below provisioned
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### AWS backend
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+The app expects these resources to already exist:
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+1. **Cognito User Pool** — email sign-in, with email verification by code.
+   Password policy: min 8 chars, upper + lower + number + special.
+2. **Cognito User Pool App Client** — public client (no secret).
+3. **Cognito Identity Pool** — linked to the User Pool, configured to grant the
+   authenticated role permission to call DynamoDB.
+4. **DynamoDB table** with:
+   - Partition key: `userId` (String)
+   - Sort key: `expenseId` (String)
+5. **IAM authenticated role** whose policy allows `dynamodb:PutItem`,
+   `dynamodb:Query`, and `dynamodb:DeleteItem` on the table. Scope it to the
+   caller with a condition on `dynamodb:LeadingKeys` = `${cognito-identity.amazonaws.com:sub}`
+   so each user can only read/write their own rows.
+
+## Getting started
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure environment
+cp .env.example .env
+# then fill in the values from your AWS setup
+
+# 3. Run the dev server
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### Environment variables
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+All are client-side (`VITE_` prefix) and hold non-secret identifiers only — see
+`.env.example`.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Variable                        | Description                              |
+| ------------------------------- | ---------------------------------------- |
+| `VITE_AWS_REGION`               | AWS region of your resources             |
+| `VITE_AWS_USER_POOL_ID`         | Cognito User Pool ID                      |
+| `VITE_AWS_USER_POOL_CLIENT_ID`  | Cognito User Pool App Client ID           |
+| `VITE_AWS_IDENTITY_POOL_ID`     | Cognito Identity Pool ID                  |
+| `VITE_AWS_DYNAMODB_TABLE_NAME`  | DynamoDB table name                       |
+
+## Scripts
+
+| Command           | Description                          |
+| ----------------- | ------------------------------------ |
+| `npm run dev`     | Start the Vite dev server            |
+| `npm run build`   | Type-check and build for production  |
+| `npm run preview` | Preview the production build locally |
+| `npm run lint`    | Run ESLint                           |
+
+## License
+
+[MIT](LICENSE)
