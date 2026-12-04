@@ -2,6 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 
+// Styles
+import "./index.css";
+
 // AWS Configuration
 import "./aws/config";
 

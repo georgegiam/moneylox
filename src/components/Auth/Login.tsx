@@ -1,11 +1,21 @@
 import { useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
+import Modal, {
+  fieldIcon,
+  ghostBtn,
+  inputClass,
+  labelClass,
+  primaryBtn,
+} from "../ui/Modal";
+import { AlertTriangle, Lock, Mail, Wallet } from "lucide-react";
 
 interface LoginProps {
+  open: boolean;
+  onClose: () => void;
   onSwitchToSignup: () => void;
 }
 
-export default function Login({ onSwitchToSignup }: LoginProps) {
+export default function Login({ open, onClose, onSwitchToSignup }: LoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -19,12 +29,7 @@ export default function Login({ onSwitchToSignup }: LoginProps) {
 
     try {
       await login(email, password);
-      // Close modal on successful login
-      const loginModal = document.getElementById("loginModal");
-      if (loginModal) {
-        const bootstrap = (window as any).bootstrap;
-        bootstrap.Modal.getInstance(loginModal)?.hide();
-      }
+      onClose();
     } catch (err: any) {
       setError(
         err.message || "Failed to login. Please check your credentials."
@@ -35,90 +40,73 @@ export default function Login({ onSwitchToSignup }: LoginProps) {
   }
 
   return (
-    <div
-      className="modal fade"
-      id="loginModal"
-      tabIndex={-1}
-      aria-labelledby="loginModalLabel"
-      aria-hidden="true"
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Welcome back"
+      subtitle="Log in to track your spending"
+      icon={<Wallet className="h-5 w-5" />}
     >
-      <div className="modal-dialog">
-        <div className="modal-content">
-          <div className="modal-header">
-            <div className="w-100 text-center">
-              <h5 className="modal-title" id="loginModalLabel">
-                Login to MoneyLox
-              </h5>
-              <p className="text-muted small mb-0">
-                Track your expenses across categories
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn-close"
-              data-bs-dismiss="modal"
-              aria-label="Close"
-            ></button>
-          </div>
-          <div className="modal-body">
-            {error && (
-              <div className="alert alert-danger" role="alert">
-                {error}
-              </div>
-            )}
+      {error && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-600/10">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
-            <form onSubmit={handleSubmit}>
-              <div className="mb-3">
-                <label className="form-label">Email</label>
-                <input
-                  type="email"
-                  className="form-control"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
-                  required
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label">Password</label>
-                <input
-                  type="password"
-                  className="form-control"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-success w-100"
-                disabled={loading}
-              >
-                {loading ? "Logging in..." : "Login"}
-              </button>
-            </form>
-
-            <p className="text-center mt-3 mb-0">
-              Don't have an account?{" "}
-              <button onClick={onSwitchToSignup} className="btn btn-link p-0">
-                Sign up
-              </button>
-            </p>
-          </div>
-          <div className="modal-footer">
-            <button
-              type="button"
-              className="btn btn-outline-secondary w-100"
-              data-bs-dismiss="modal"
-            >
-              Continue as Guest
-            </button>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={labelClass}>Email</label>
+          <div className="relative">
+            <Mail className={fieldIcon} />
+            <input
+              type="email"
+              className={inputClass}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+            />
           </div>
         </div>
+
+        <div>
+          <label className={labelClass}>Password</label>
+          <div className="relative">
+            <Lock className={fieldIcon} />
+            <input
+              type="password"
+              className={inputClass}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              required
+            />
+          </div>
+        </div>
+
+        <button type="submit" className={primaryBtn} disabled={loading}>
+          {loading ? "Logging in…" : "Log in"}
+        </button>
+      </form>
+
+      <p className="mt-4 text-center text-sm text-slate-500">
+        Don't have an account?{" "}
+        <button
+          onClick={onSwitchToSignup}
+          className="font-semibold text-emerald-600 hover:text-emerald-700"
+        >
+          Sign up
+        </button>
+      </p>
+
+      <div className="mt-4 border-t border-slate-100 pt-4">
+        <button type="button" onClick={onClose} className={ghostBtn}>
+          Continue as guest
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

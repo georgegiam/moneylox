@@ -1,9 +1,26 @@
 import { useState, useEffect } from "react";
 import jsPDF from "jspdf";
+import {
+  Home as HomeIcon,
+  TrendingUp,
+  PiggyBank,
+  Sparkles,
+  Wallet,
+  Download,
+  Plus,
+  Trash2,
+  LogOut,
+  Loader2,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import Login from "../../components/Auth/Login";
 import Signup from "../../components/Auth/Signup";
-import { saveExpense, getUserExpenses, deleteExpense } from "../../services/dynamodb";
+import {
+  saveExpense,
+  getUserExpenses,
+  deleteExpense,
+} from "../../services/dynamodb";
 
 interface Expense {
   id: string;
@@ -11,150 +28,315 @@ interface Expense {
   amount: number;
 }
 
-type CategoryExpenses = {
-  fixedCosts: Expense[];
-  investments: Expense[];
-  savings: Expense[];
-  guiltFree: Expense[];
-};
+type CategoryKey = "fixedCosts" | "investments" | "savings" | "guiltFree";
+
+type CategoryExpenses = Record<CategoryKey, Expense[]>;
+
+interface Accent {
+  icon: string;
+  chip: string;
+  bar: string;
+}
+
+interface CategoryMeta {
+  key: CategoryKey;
+  title: string;
+  blurb: string;
+  placeholder: string;
+  range: { min: number; max: number };
+  Icon: LucideIcon;
+  accent: Accent;
+}
+
+// Conscious spending plan recommended ranges (as % of take home pay).
+const CATEGORIES: CategoryMeta[] = [
+  {
+    key: "fixedCosts",
+    title: "Fixed Costs",
+    blurb: "Rent, bills, groceries, transport",
+    placeholder: "e.g. Rent, Mortgage",
+    range: { min: 50, max: 55 },
+    Icon: HomeIcon,
+    accent: {
+      icon: "bg-blue-100 text-blue-600",
+      chip: "bg-blue-50 text-blue-700 ring-blue-600/10",
+      bar: "bg-blue-500",
+    },
+  },
+  {
+    key: "investments",
+    title: "Investments",
+    blurb: "Pension, index funds, stocks",
+    placeholder: "e.g. Stocks, Funds",
+    range: { min: 5, max: 10 },
+    Icon: TrendingUp,
+    accent: {
+      icon: "bg-violet-100 text-violet-600",
+      chip: "bg-violet-50 text-violet-700 ring-violet-600/10",
+      bar: "bg-violet-500",
+    },
+  },
+  {
+    key: "savings",
+    title: "Savings",
+    blurb: "Emergency fund, big goals",
+    placeholder: "e.g. Emergency Fund",
+    range: { min: 5, max: 10 },
+    Icon: PiggyBank,
+    accent: {
+      icon: "bg-emerald-100 text-emerald-600",
+      chip: "bg-emerald-50 text-emerald-700 ring-emerald-600/10",
+      bar: "bg-emerald-500",
+    },
+  },
+  {
+    key: "guiltFree",
+    title: "Guilt Free",
+    blurb: "Dining, travel, hobbies, fun",
+    placeholder: "e.g. Entertainment",
+    range: { min: 20, max: 25 },
+    Icon: Sparkles,
+    accent: {
+      icon: "bg-amber-100 text-amber-600",
+      chip: "bg-amber-50 text-amber-700 ring-amber-600/10",
+      bar: "bg-amber-500",
+    },
+  },
+];
+
+const gbp = (n: number) =>
+  new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "GBP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n);
+
+/* Expense form                                                        */
 
 interface ExpenseFormProps {
-  category: keyof CategoryExpenses;
-  onAddExpense: (
-    category: keyof CategoryExpenses,
-    name: string,
-    amount: number
-  ) => void;
+  onAddExpense: (name: string, amount: number) => void;
   placeholder: string;
 }
 
-function ExpenseForm({
-  category,
-  onAddExpense,
-  placeholder,
-}: ExpenseFormProps) {
+function ExpenseForm({ onAddExpense, placeholder }: ExpenseFormProps) {
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (name.trim() && amount && Number(amount) > 0) {
-      onAddExpense(category, name.trim(), Number(amount));
+      onAddExpense(name.trim(), Number(amount));
       setName("");
       setAmount("");
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mb-3">
-      <div className="input-group input-group-sm mb-2">
-        <input
-          type="text"
-          className="form-control"
-          placeholder={placeholder}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="input-group input-group-sm">
-        <span className="input-group-text">£</span>
-        <input
-          type="number"
-          className="form-control"
-          placeholder="Amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          min="0"
-          step="0.01"
-        />
-        <button type="submit" className="btn btn-primary btn-sm">
-          Add
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
+      <input
+        type="text"
+        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
+        placeholder={placeholder}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <div className="relative w-28 sm:w-24">
+          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+            £
+          </span>
+          <input
+            type="number"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-6 pr-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            min="0"
+            step="0.01"
+          />
+        </div>
+        <button
+          type="submit"
+          className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-900/15"
+          aria-label="Add expense"
+        >
+          <Plus className="h-4 w-4" />
         </button>
       </div>
     </form>
   );
 }
 
-interface ExpenseListProps {
+/* Category card                                                       */
+
+interface CategoryCardProps {
+  meta: CategoryMeta;
   expenses: Expense[];
-  onRemove: (id: string) => void;
   salary: number;
-  range: { min: number; max: number };
+  isAuthenticated: boolean;
+  loading: boolean;
+  onAdd: (name: string, amount: number) => void;
+  onRemove: (id: string) => void;
+  onRequireAuth: () => void;
 }
 
-function ExpenseList({ expenses, onRemove, salary, range }: ExpenseListProps) {
-  const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const minAmount = (salary * range.min) / 100;
-  const maxAmount = (salary * range.max) / 100;
-  const isWithinRange = totalSpent >= minAmount && totalSpent <= maxAmount;
-  const isOverBudget = totalSpent > maxAmount;
-  const percentage =
-    salary > 0 ? ((totalSpent / salary) * 100).toFixed(1) : "0.0";
+function CategoryCard({
+  meta,
+  expenses,
+  salary,
+  isAuthenticated,
+  loading,
+  onAdd,
+  onRemove,
+  onRequireAuth,
+}: CategoryCardProps) {
+  const { title, blurb, range, Icon, accent, placeholder } = meta;
+  const spent = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const minBudget = (salary * range.min) / 100;
+  const maxBudget = (salary * range.max) / 100;
+  const remaining = Math.max(0, maxBudget - spent);
+  const pct = salary > 0 ? (spent / salary) * 100 : 0;
+  const barWidth = maxBudget > 0 ? Math.min((spent / maxBudget) * 100, 100) : 0;
 
-  // Determine color based on spending status
-  const getStatusColor = () => {
-    if (isWithinRange) return "success";
-    if (isOverBudget) return "danger";
-    return "warning";
-  };
+  const over = spent > maxBudget;
+  const under = spent > 0 && spent < minBudget;
 
-  const statusColor = getStatusColor();
+  const status = over
+    ? { label: "Over budget", cls: "bg-rose-50 text-rose-700 ring-rose-600/10" }
+    : under
+    ? { label: "Below target", cls: "bg-amber-50 text-amber-700 ring-amber-600/10" }
+    : spent > 0
+    ? { label: "On track", cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/10" }
+    : null;
+
+  const barColor = over ? "bg-rose-500" : accent.bar;
 
   return (
-    <div>
-      {expenses.length > 0 && (
-        <div className="mb-2">
-          <small className="text-muted">
-            Spent: £{totalSpent.toFixed(2)} ({percentage}%)
-          </small>
-          <div className="progress" style={{ height: "5px" }}>
-            <div
-              className={`progress-bar bg-${statusColor}`}
-              style={{
-                width: `${Math.min((totalSpent / maxAmount) * 100, 100)}%`,
-              }}
-            ></div>
+    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-10 w-10 items-center justify-center rounded-xl ${accent.icon}`}
+          >
+            <Icon className="h-5 w-5" />
           </div>
-          <small className={`text-${statusColor}`}>
-            Recommended: £{minAmount.toFixed(2)} - £{maxAmount.toFixed(2)} (
-            {range.min}-{range.max}%)
-          </small>
+          <div>
+            <h3 className="font-semibold leading-tight text-slate-900">
+              {title}
+            </h3>
+            <p className="text-xs text-slate-500">{blurb}</p>
+          </div>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${accent.chip}`}
+        >
+          {range.min} to {range.max}%
+        </span>
+      </div>
+
+      {/* Figures */}
+      {isAuthenticated ? (
+        <div className="mt-4">
+          <div className="flex items-end justify-between">
+            <div>
+              <p className="text-2xl font-bold tracking-tight text-slate-900">
+                {gbp(remaining)}
+              </p>
+              <p className="text-xs text-slate-500">left to allocate</p>
+            </div>
+            {status && (
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${status.cls}`}
+              >
+                {status.label}
+              </span>
+            )}
+          </div>
+
+          {/* Progress */}
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+              style={{ width: `${barWidth}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex justify-between text-xs text-slate-500">
+            <span>
+              {gbp(spent)} spent ({pct.toFixed(1)}%)
+            </span>
+            <span>{gbp(maxBudget)} budget</span>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <p className="text-2xl font-bold tracking-tight text-slate-900">
+            {gbp(maxBudget)}
+          </p>
+          <p className="text-xs text-slate-500">
+            suggested budget of {gbp(minBudget)} to {gbp(maxBudget)}
+          </p>
         </div>
       )}
-      <ul className="list-group list-group-flush">
-        {expenses.map((expense) => (
-          <li
-            key={expense.id}
-            className="list-group-item d-flex justify-content-between align-items-center px-0 py-1"
+
+      {/* Expenses */}
+      <div className="mt-4 border-t border-slate-100 pt-4">
+        {!isAuthenticated ? (
+          <button
+            onClick={onRequireAuth}
+            className="w-full rounded-lg bg-slate-50 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
-            <small>{expense.name}</small>
-            <div>
-              <small className="me-2">£{expense.amount.toFixed(2)}</small>
-              <button
-                onClick={() => onRemove(expense.id)}
-                className="btn btn-sm btn-outline-danger py-0 px-1"
-                style={{ fontSize: "0.7rem" }}
-              >
-                ×
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+            Log in to track expenses
+          </button>
+        ) : loading ? (
+          <div className="flex items-center justify-center gap-2 py-4 text-sm text-slate-400">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading…
+          </div>
+        ) : (
+          <>
+            <ExpenseForm onAddExpense={onAdd} placeholder={placeholder} />
+            {expenses.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {expenses.map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="group flex items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-50"
+                  >
+                    <span className="truncate text-slate-700">
+                      {expense.name}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium tabular-nums text-slate-900">
+                        {gbp(expense.amount)}
+                      </span>
+                      <button
+                        onClick={() => onRemove(expense.id)}
+                        aria-label={`Remove ${expense.name}`}
+                        className="rounded p-1 text-slate-300 transition hover:bg-rose-50 hover:text-rose-500 group-hover:text-slate-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
+
+/* Page                                                                */
 
 export default function Home() {
   const { isAuthenticated, user, logout } = useAuth();
   const [salary, setSalary] = useState<string>("");
   const [loadingExpenses, setLoadingExpenses] = useState(false);
-
-  // Fixed recommended percentages
-  const fixedCosts = { min: 50, max: 55 };
-  const investments = { min: 5, max: 10 };
-  const savings = { min: 5, max: 10 };
-  const guiltFree = { min: 20, max: 25 };
+  const [authView, setAuthView] = useState<null | "login" | "signup">(null);
 
   const [expenses, setExpenses] = useState<CategoryExpenses>({
     fixedCosts: [],
@@ -168,7 +350,6 @@ export default function Home() {
     if (isAuthenticated && user) {
       loadExpenses();
     } else {
-      // Clear expenses when logged out
       setExpenses({
         fixedCosts: [],
         investments: [],
@@ -176,6 +357,7 @@ export default function Home() {
         guiltFree: [],
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, user]);
 
   async function loadExpenses() {
@@ -185,7 +367,6 @@ export default function Home() {
     try {
       const userExpenses = await getUserExpenses(user.userId);
 
-      // Group expenses by category
       const categorized: CategoryExpenses = {
         fixedCosts: [],
         investments: [],
@@ -204,14 +385,14 @@ export default function Home() {
 
       setExpenses(categorized);
     } catch (error) {
-      console.error('Error loading expenses:', error);
+      console.error("Error loading expenses:", error);
     } finally {
       setLoadingExpenses(false);
     }
   }
 
   const addExpense = async (
-    category: keyof CategoryExpenses,
+    category: CategoryKey,
     name: string,
     amount: number
   ) => {
@@ -221,59 +402,59 @@ export default function Home() {
       amount,
     };
 
-    // Optimistically update UI
     setExpenses((prev) => ({
       ...prev,
       [category]: [...prev[category], newExpense],
     }));
 
-    // Save to DynamoDB if authenticated
     if (isAuthenticated && user?.userId) {
       try {
         await saveExpense(user.userId, category, name, amount, newExpense.id);
       } catch (error) {
-        console.error('Error saving expense:', error);
-        // Revert on error
+        console.error("Error saving expense:", error);
         setExpenses((prev) => ({
           ...prev,
           [category]: prev[category].filter((e) => e.id !== newExpense.id),
         }));
-        alert('Failed to save expense. Please try again.');
+        alert("Failed to save expense. Please try again.");
       }
     }
   };
 
-  const removeExpense = async (category: keyof CategoryExpenses, id: string) => {
-    // Optimistically update UI
+  const removeExpense = async (category: CategoryKey, id: string) => {
     const oldExpenses = expenses[category];
     setExpenses((prev) => ({
       ...prev,
       [category]: prev[category].filter((expense) => expense.id !== id),
     }));
 
-    // Delete from DynamoDB if authenticated
     if (isAuthenticated && user?.userId) {
       try {
         await deleteExpense(user.userId, id);
       } catch (error) {
-        console.error('Error deleting expense:', error);
-        // Revert on error
+        console.error("Error deleting expense:", error);
         setExpenses((prev) => ({
           ...prev,
           [category]: oldExpenses,
         }));
-        alert('Failed to delete expense. Please try again.');
+        alert("Failed to delete expense. Please try again.");
       }
     }
   };
 
-  const getTotalSpent = (category: keyof CategoryExpenses): number => {
-    return expenses[category].reduce((sum, expense) => sum + expense.amount, 0);
-  };
+  const getTotalSpent = (category: CategoryKey): number =>
+    expenses[category].reduce((sum, expense) => sum + expense.amount, 0);
 
   const salaryNum = Number(salary) || 0;
 
-  // Helper function to check if spending is within recommended range
+  const totalSpent = CATEGORIES.reduce(
+    (sum, c) => sum + getTotalSpent(c.key),
+    0
+  );
+  const totalRemaining = Math.max(0, salaryNum - totalSpent);
+  const totalPct = salaryNum > 0 ? (totalSpent / salaryNum) * 100 : 0;
+  const isOverLimit = totalSpent > salaryNum;
+
   const isWithinRange = (
     spent: number,
     salary: number,
@@ -293,7 +474,6 @@ export default function Home() {
     const pageWidth = doc.internal.pageSize.width;
     let yPosition = 20;
 
-    // Title
     doc.setFontSize(20);
     doc.setFont("helvetica", "bold");
     doc.text("MoneyLox Budget Report", pageWidth / 2, yPosition, {
@@ -302,14 +482,12 @@ export default function Home() {
 
     yPosition += 15;
 
-    // Salary
     doc.setFontSize(12);
     doc.setFont("helvetica", "normal");
     doc.text(`Monthly Salary: £${salaryNum.toFixed(2)}`, 20, yPosition);
 
     yPosition += 10;
 
-    // Recommended ranges
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
     doc.text("Recommended Budget Ranges", 20, yPosition);
@@ -318,16 +496,9 @@ export default function Home() {
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
 
-    const categories = [
-      { name: "Fixed Costs", range: fixedCosts },
-      { name: "Investments", range: investments },
-      { name: "Savings", range: savings },
-      { name: "Guilt Free", range: guiltFree },
-    ];
-
-    categories.forEach((cat) => {
+    CATEGORIES.forEach((cat) => {
       doc.text(
-        `${cat.name}: ${cat.range.min}-${cat.range.max}%`,
+        `${cat.title}: ${cat.range.min} to ${cat.range.max}%`,
         20,
         yPosition
       );
@@ -336,29 +507,17 @@ export default function Home() {
 
     yPosition += 5;
 
-    // Expense details for each category
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
     doc.text("Your Spending", 20, yPosition);
     yPosition += 10;
 
-    const expenseCategories: Array<{
-      title: string;
-      key: keyof CategoryExpenses;
-      range: { min: number; max: number };
-    }> = [
-      { title: "Fixed Costs", key: "fixedCosts", range: fixedCosts },
-      { title: "Investments", key: "investments", range: investments },
-      { title: "Savings", key: "savings", range: savings },
-      { title: "Guilt Free", key: "guiltFree", range: guiltFree },
-    ];
-
-    expenseCategories.forEach((category) => {
+    CATEGORIES.forEach((category) => {
       const categoryExpenses = expenses[category.key];
-      const totalSpent = getTotalSpent(category.key);
-      const rangeCheck = isWithinRange(totalSpent, salaryNum, category.range);
+      const spent = getTotalSpent(category.key);
+      const rangeCheck = isWithinRange(spent, salaryNum, category.range);
       const percentage =
-        salaryNum > 0 ? ((totalSpent / salaryNum) * 100).toFixed(1) : "0.0";
+        salaryNum > 0 ? ((spent / salaryNum) * 100).toFixed(1) : "0.0";
 
       doc.setFontSize(12);
       doc.setFont("helvetica", "bold");
@@ -367,17 +526,13 @@ export default function Home() {
 
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
-      doc.text(
-        `Spent: £${totalSpent.toFixed(2)} (${percentage}%)`,
-        25,
-        yPosition
-      );
+      doc.text(`Spent: £${spent.toFixed(2)} (${percentage}%)`, 25, yPosition);
       yPosition += 5;
 
       doc.text(
         `Recommended: £${rangeCheck.minAmount.toFixed(
           2
-        )} - £${rangeCheck.maxAmount.toFixed(2)}`,
+        )} to £${rangeCheck.maxAmount.toFixed(2)}`,
         25,
         yPosition
       );
@@ -386,8 +541,8 @@ export default function Home() {
       doc.setFont("helvetica", rangeCheck.isWithin ? "normal" : "bold");
       doc.text(
         rangeCheck.isWithin
-          ? "✓ Within recommended range"
-          : "✗ Outside recommended range",
+          ? "Within recommended range"
+          : "Outside recommended range",
         25,
         yPosition
       );
@@ -401,7 +556,7 @@ export default function Home() {
             yPosition = 20;
           }
           doc.text(
-            `  • ${expense.name}: £${expense.amount.toFixed(2)}`,
+            `   ${expense.name}: £${expense.amount.toFixed(2)}`,
             25,
             yPosition
           );
@@ -422,348 +577,231 @@ export default function Home() {
       }
     });
 
-    // Save the PDF
     const date = new Date().toISOString().split("T")[0];
     doc.save(`MoneyLox-Budget-${date}.pdf`);
   };
 
   return (
-    <div className="container py-5">
-      <div className="row justify-content-center">
-        <div className="col-lg-8">
-          <div className="d-flex justify-content-between align-items-center mb-4">
-            <h1 className="mb-0">MoneyLox Budget Calculator</h1>
-            {!isAuthenticated ? (
-              <div>
-                <button type="button" className="btn btn-outline-primary me-2" data-bs-toggle="modal" data-bs-target="#loginModal">
-                  Login
-                </button>
-                <button type="button" className="btn btn-success" data-bs-toggle="modal" data-bs-target="#signupModal">
-                  Sign Up
-                </button>
-              </div>
-            ) : (
-              <div className="d-flex align-items-center">
-                <span className="me-3 text-muted">
-                  {user?.signInDetails?.loginId || 'User'}
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-600/20">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <span className="text-lg font-bold tracking-tight">
+              Money<span className="text-emerald-600">Lox</span>
+            </span>
+          </div>
+
+          {!isAuthenticated ? (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setAuthView("login")}
+                className="rounded-lg px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                Log in
+              </button>
+              <button
+                onClick={() => setAuthView("signup")}
+                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/20"
+              >
+                Sign up
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="hidden items-center gap-2 sm:flex">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
+                  {(user?.signInDetails?.loginId || "U")[0].toUpperCase()}
+                </div>
+                <span className="max-w-[160px] truncate text-sm text-slate-600">
+                  {user?.signInDetails?.loginId || "User"}
                 </span>
-                <button onClick={logout} className="btn btn-outline-secondary btn-sm">
-                  Logout
-                </button>
               </div>
-            )}
-          </div>
-
-          {!isAuthenticated && (
-            <div className="alert alert-info mb-4" role="alert">
-              <strong>Guest Mode:</strong> You can view budget recommendations, but you need to{' '}
-              <button type="button" className="btn btn-link p-0 align-baseline" data-bs-toggle="modal" data-bs-target="#loginModal">
-                login
-              </button>{' '}
-              or{' '}
-              <button type="button" className="btn btn-link p-0 align-baseline" data-bs-toggle="modal" data-bs-target="#signupModal">
-                sign up
-              </button>{' '}
-              to track expenses.
-            </div>
-          )}
-
-          <div className="card shadow-sm mb-3">
-            <div className="card-body">
-              <h5 className="card-title mb-3">Monthly Salary</h5>
-              <div className="input-group input-group-lg">
-                <span className="input-group-text">£</span>
-                <input
-                  type="number"
-                  className="form-control"
-                  placeholder="Enter your monthly salary"
-                  value={salary}
-                  onChange={(e) => setSalary(e.target.value)}
-                  min="0"
-                  step="0.01"
-                />
-              </div>
-            </div>
-          </div>
-
-          {salaryNum > 0 && (
-            <div className="card shadow-sm">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="card-title mb-0">Your Budget Breakdown</h5>
-                  <button
-                    onClick={downloadPDF}
-                    className="btn btn-success btn-sm"
-                  >
-                    Download PDF Report
-                  </button>
-                </div>
-
-                <div className="row g-3">
-                  {/* Fixed Costs */}
-                  <div className="col-md-6">
-                    <div className="card bg-light">
-                      <div className="card-body">
-                        <h6 className="text-muted mb-1">Fixed Costs</h6>
-                        <h3 className="mb-1">
-                          £
-                          {Math.max(
-                            0,
-                            (salaryNum * fixedCosts.max) / 100 -
-                              getTotalSpent("fixedCosts")
-                          ).toFixed(2)}
-                        </h3>
-                        <small className="text-muted">Remaining to spend</small>
-                        <br />
-                        <small className="text-muted">
-                          Recommended: {fixedCosts.min}-{fixedCosts.max}%
-                        </small>
-
-                        <div className="mt-3">
-                          {isAuthenticated ? (
-                            loadingExpenses ? (
-                              <div className="text-center py-3">
-                                <div className="spinner-border spinner-border-sm" role="status">
-                                  <span className="visually-hidden">Loading...</span>
-                                </div>
-                                <small className="d-block text-muted mt-2">Loading expenses...</small>
-                              </div>
-                            ) : (
-                              <>
-                                <ExpenseForm
-                                  category="fixedCosts"
-                                  onAddExpense={addExpense}
-                                  placeholder="e.g., Rent, Mortgage"
-                                />
-                                <ExpenseList
-                                  expenses={expenses.fixedCosts}
-                                  onRemove={(id) => removeExpense("fixedCosts", id)}
-                                  salary={salaryNum}
-                                  range={fixedCosts}
-                                />
-                              </>
-                            )
-                          ) : (
-                            <small className="text-muted">Login to track expenses</small>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Investments */}
-                  <div className="col-md-6">
-                    <div className="card bg-light">
-                      <div className="card-body">
-                        <h6 className="text-muted mb-1">Investments</h6>
-                        <h3 className="mb-1">
-                          £
-                          {Math.max(
-                            0,
-                            (salaryNum * investments.max) / 100 -
-                              getTotalSpent("investments")
-                          ).toFixed(2)}
-                        </h3>
-                        <small className="text-muted">Remaining to spend</small>
-                        <br />
-                        <small className="text-muted">
-                          Recommended: {investments.min}-{investments.max}%
-                        </small>
-
-                        <div className="mt-3">
-                          {isAuthenticated ? (
-                            loadingExpenses ? (
-                              <div className="text-center py-3">
-                                <div className="spinner-border spinner-border-sm" role="status">
-                                  <span className="visually-hidden">Loading...</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <ExpenseForm
-                                  category="investments"
-                                  onAddExpense={addExpense}
-                                  placeholder="e.g., Stocks, Funds"
-                                />
-                                <ExpenseList
-                                  expenses={expenses.investments}
-                                  onRemove={(id) => removeExpense("investments", id)}
-                                  salary={salaryNum}
-                                  range={investments}
-                                />
-                              </>
-                            )
-                          ) : (
-                            <small className="text-muted">Login to track expenses</small>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Savings */}
-                  <div className="col-md-6">
-                    <div className="card bg-light">
-                      <div className="card-body">
-                        <h6 className="text-muted mb-1">Savings</h6>
-                        <h3 className="mb-1">
-                          £
-                          {Math.max(
-                            0,
-                            (salaryNum * savings.max) / 100 -
-                              getTotalSpent("savings")
-                          ).toFixed(2)}
-                        </h3>
-                        <small className="text-muted">Remaining to spend</small>
-                        <br />
-                        <small className="text-muted">
-                          Recommended: {savings.min}-{savings.max}%
-                        </small>
-
-                        <div className="mt-3">
-                          {isAuthenticated ? (
-                            loadingExpenses ? (
-                              <div className="text-center py-3">
-                                <div className="spinner-border spinner-border-sm" role="status">
-                                  <span className="visually-hidden">Loading...</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <ExpenseForm
-                                  category="savings"
-                                  onAddExpense={addExpense}
-                                  placeholder="e.g., Emergency Fund"
-                                />
-                                <ExpenseList
-                                  expenses={expenses.savings}
-                                  onRemove={(id) => removeExpense("savings", id)}
-                                  salary={salaryNum}
-                                  range={savings}
-                                />
-                              </>
-                            )
-                          ) : (
-                            <small className="text-muted">Login to track expenses</small>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Guilt Free */}
-                  <div className="col-md-6">
-                    <div className="card bg-light">
-                      <div className="card-body">
-                        <h6 className="text-muted mb-1">Guilt Free</h6>
-                        <h3 className="mb-1">
-                          £
-                          {Math.max(
-                            0,
-                            (salaryNum * guiltFree.max) / 100 -
-                              getTotalSpent("guiltFree")
-                          ).toFixed(2)}
-                        </h3>
-                        <small className="text-muted">Remaining to spend</small>
-                        <br />
-                        <small className="text-muted">
-                          Recommended: {guiltFree.min}-{guiltFree.max}%
-                        </small>
-
-                        <div className="mt-3">
-                          {isAuthenticated ? (
-                            loadingExpenses ? (
-                              <div className="text-center py-3">
-                                <div className="spinner-border spinner-border-sm" role="status">
-                                  <span className="visually-hidden">Loading...</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <ExpenseForm
-                                  category="guiltFree"
-                                  onAddExpense={addExpense}
-                                  placeholder="e.g., Entertainment"
-                                />
-                                <ExpenseList
-                                  expenses={expenses.guiltFree}
-                                  onRemove={(id) => removeExpense("guiltFree", id)}
-                                  salary={salaryNum}
-                                  range={guiltFree}
-                                />
-                              </>
-                            )
-                          ) : (
-                            <small className="text-muted">Login to track expenses</small>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Total Spend Summary */}
-                {(() => {
-                  const totalSpent =
-                    getTotalSpent("fixedCosts") +
-                    getTotalSpent("investments") +
-                    getTotalSpent("savings") +
-                    getTotalSpent("guiltFree");
-                  const isOverLimit = totalSpent > salaryNum;
-                  const bgColor = isOverLimit ? "bg-danger" : "bg-success";
-
-                  return (
-                    <div className={`card ${bgColor} text-white mt-3`}>
-                      <div className="card-body">
-                        <div className="row align-items-center">
-                          <div className="col-md-6">
-                            <h5 className="mb-1">Total Spend</h5>
-                            <h2 className="mb-0">£{totalSpent.toFixed(2)}</h2>
-                          </div>
-                          <div className="col-md-6 text-md-end">
-                            <small className="d-block">
-                              {salaryNum > 0 &&
-                                ((totalSpent / salaryNum) * 100).toFixed(1)}
-                              % of salary
-                            </small>
-                            <small className="d-block">
-                              Remaining: £
-                              {Math.max(0, salaryNum - totalSpent).toFixed(2)}
-                            </small>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
+              <button
+                onClick={logout}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline">Log out</span>
+              </button>
             </div>
           )}
         </div>
-      </div>
+      </header>
 
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
+        {/* Intro */}
+        <div className="mb-8">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Your conscious spending plan
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-slate-500">
+            Enter your monthly take home pay and MoneyLox splits it into
+            healthy, research backed ranges, so you always know what's left to
+            spend.
+          </p>
+        </div>
+
+        {!isAuthenticated && (
+          <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-emerald-900">
+              <span className="font-semibold">You're in guest mode.</span>{" "}
+              Budget targets work instantly. Create a free account to save and
+              track expenses.
+            </p>
+            <button
+              onClick={() => setAuthView("signup")}
+              className="shrink-0 self-start rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 sm:self-auto"
+            >
+              Create free account
+            </button>
+          </div>
+        )}
+
+        {/* Salary input */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <label
+            htmlFor="salary"
+            className="text-sm font-semibold text-slate-700"
+          >
+            Monthly take home pay
+          </label>
+          <div className="mt-2 flex items-center rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10">
+            <span className="text-xl font-semibold text-slate-400">£</span>
+            <input
+              id="salary"
+              type="number"
+              className="w-full bg-transparent py-3 pl-2 text-xl font-semibold text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400"
+              placeholder="0.00"
+              value={salary}
+              onChange={(e) => setSalary(e.target.value)}
+              min="0"
+              step="0.01"
+            />
+          </div>
+        </div>
+
+        {salaryNum > 0 ? (
+          <>
+            {/* Section header */}
+            <div className="mb-4 mt-8 flex items-center justify-between">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+                Budget breakdown
+              </h2>
+              {isAuthenticated && (
+                <button
+                  onClick={downloadPDF}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                >
+                  <Download className="h-4 w-4" />
+                  <span className="hidden sm:inline">Download PDF</span>
+                  <span className="sm:hidden">PDF</span>
+                </button>
+              )}
+            </div>
+
+            {/* Cards */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {CATEGORIES.map((meta) => (
+                <CategoryCard
+                  key={meta.key}
+                  meta={meta}
+                  expenses={expenses[meta.key]}
+                  salary={salaryNum}
+                  isAuthenticated={isAuthenticated}
+                  loading={loadingExpenses}
+                  onAdd={(name, amount) => addExpense(meta.key, name, amount)}
+                  onRemove={(id) => removeExpense(meta.key, id)}
+                  onRequireAuth={() => setAuthView("login")}
+                />
+              ))}
+            </div>
+
+            {/* Total summary */}
+            {isAuthenticated && (
+            <div className="mt-6 overflow-hidden rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-400">
+                    Total allocated
+                  </p>
+                  <p className="mt-1 text-3xl font-bold tracking-tight">
+                    {gbp(totalSpent)}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {totalPct.toFixed(1)}% of {gbp(salaryNum)}
+                  </p>
+                </div>
+
+                <div className="flex gap-6 sm:text-right">
+                  <div>
+                    <p className="text-sm font-medium text-slate-400">
+                      Remaining
+                    </p>
+                    <p
+                      className={`mt-1 text-2xl font-bold tracking-tight ${
+                        isOverLimit ? "text-rose-400" : "text-emerald-400"
+                      }`}
+                    >
+                      {isOverLimit
+                        ? `-${gbp(totalSpent - salaryNum)}`
+                        : gbp(totalRemaining)}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-400">
+                      {isOverLimit ? "over your income" : "still unallocated"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Overall progress */}
+              <div className="mt-5 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    isOverLimit ? "bg-rose-500" : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${Math.min(totalPct, 100)}%` }}
+                />
+              </div>
+            </div>
+            )}
+          </>
+        ) : (
+          /* Empty state */
+          <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/50 px-6 py-16 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+              <Wallet className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold text-slate-900">
+              Enter your income to begin
+            </h3>
+            <p className="mt-1 max-w-sm text-sm text-slate-500">
+              Add your monthly take home pay above and we'll instantly build
+              your personalised budget breakdown.
+            </p>
+          </div>
+        )}
+
+        {/* Footer */}
+        <footer className="mt-12 border-t border-slate-200 pt-6 text-center text-xs text-slate-400">
+          &copy; {new Date().getFullYear()} MoneyLox.
+          Guidance only, not financial advice.
+        </footer>
+      </main>
+
+      {/* Auth modals */}
       <Login
-        onSwitchToSignup={() => {
-          const loginModal = document.getElementById('loginModal');
-          const signupModal = document.getElementById('signupModal');
-          if (loginModal && signupModal) {
-            const bootstrap = (window as any).bootstrap;
-            bootstrap.Modal.getInstance(loginModal)?.hide();
-            new bootstrap.Modal(signupModal).show();
-          }
-        }}
+        open={authView === "login"}
+        onClose={() => setAuthView(null)}
+        onSwitchToSignup={() => setAuthView("signup")}
       />
-
       <Signup
-        onSwitchToLogin={() => {
-          const loginModal = document.getElementById('loginModal');
-          const signupModal = document.getElementById('signupModal');
-          if (loginModal && signupModal) {
-            const bootstrap = (window as any).bootstrap;
-            bootstrap.Modal.getInstance(signupModal)?.hide();
-            new bootstrap.Modal(loginModal).show();
-          }
-        }}
+        open={authView === "signup"}
+        onClose={() => setAuthView(null)}
+        onSwitchToLogin={() => setAuthView("login")}
       />
     </div>
   );
