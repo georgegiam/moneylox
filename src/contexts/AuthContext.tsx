@@ -1,6 +1,14 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { getCurrentUser, signIn, signUp, signOut, confirmSignUp } from 'aws-amplify/auth';
+import {
+  getCurrentUser,
+  signIn,
+  signUp,
+  signOut,
+  confirmSignUp,
+  resetPassword,
+  confirmResetPassword,
+} from 'aws-amplify/auth';
 
 interface AuthContextType {
   user: any | null;
@@ -9,6 +17,12 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string) => Promise<void>;
   confirmSignup: (email: string, code: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  confirmPasswordReset: (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -61,6 +75,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  async function requestPasswordReset(email: string) {
+    await resetPassword({ username: email });
+  }
+
+  async function confirmPasswordReset(
+    email: string,
+    code: string,
+    newPassword: string
+  ) {
+    await confirmResetPassword({
+      username: email,
+      confirmationCode: code,
+      newPassword,
+    });
+  }
+
   async function logout() {
     await signOut();
     setUser(null);
@@ -73,6 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     signup,
     confirmSignup,
+    requestPasswordReset,
+    confirmPasswordReset,
     logout,
   };
 

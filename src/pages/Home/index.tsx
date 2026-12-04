@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import jsPDF from "jspdf";
 import {
   Home as HomeIcon,
@@ -8,7 +8,10 @@ import {
   Wallet,
   Download,
   Plus,
+  Pencil,
   Trash2,
+  Check,
+  X,
   LogOut,
   Loader2,
   type LucideIcon,
@@ -16,10 +19,14 @@ import {
 import { useAuth } from "../../contexts/AuthContext";
 import Login from "../../components/Auth/Login";
 import Signup from "../../components/Auth/Signup";
+import ForgotPassword from "../../components/Auth/ForgotPassword";
 import {
   saveExpense,
   getUserExpenses,
+  updateExpense,
   deleteExpense,
+  saveSalary,
+  getSalary,
 } from "../../services/dynamodb";
 
 interface Expense {
@@ -168,6 +175,111 @@ function ExpenseForm({ onAddExpense, placeholder }: ExpenseFormProps) {
   );
 }
 
+/* Expense row (view + inline edit)                                    */
+
+interface ExpenseRowProps {
+  expense: Expense;
+  onSave: (name: string, amount: number) => void;
+  onRemove: () => void;
+}
+
+function ExpenseRow({ expense, onSave, onRemove }: ExpenseRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(expense.name);
+  const [amount, setAmount] = useState(String(expense.amount));
+
+  const startEdit = () => {
+    setName(expense.name);
+    setAmount(String(expense.amount));
+    setEditing(true);
+  };
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    const value = Number(amount);
+    if (trimmed && amount && value > 0) {
+      onSave(trimmed, value);
+      setEditing(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <li className="bg-slate-50 px-3 py-2">
+        <form onSubmit={save} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+            className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+            autoFocus
+          />
+          <div className="relative w-24 shrink-0">
+            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+              £
+            </span>
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+              min="0"
+              step="0.01"
+              className="w-full rounded-md border border-slate-200 bg-white py-1 pl-5 pr-1.5 text-right text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+            />
+          </div>
+          <div className="flex w-14 shrink-0 items-center justify-end gap-0.5">
+            <button
+              type="submit"
+              aria-label="Save changes"
+              className="rounded-md p-1.5 text-emerald-600 transition hover:bg-emerald-50"
+            >
+              <Check className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              aria-label="Cancel editing"
+              className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </form>
+      </li>
+    );
+  }
+
+  return (
+    <li className="group flex items-center gap-2 px-3 py-2 text-sm transition hover:bg-slate-50">
+      <span className="min-w-0 flex-1 truncate text-slate-700">
+        {expense.name}
+      </span>
+      <span className="w-24 shrink-0 text-right font-medium tabular-nums text-slate-900">
+        {gbp(expense.amount)}
+      </span>
+      <div className="flex w-14 shrink-0 items-center justify-end gap-0.5">
+        <button
+          onClick={startEdit}
+          aria-label={`Edit ${expense.name}`}
+          className="rounded p-1 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={onRemove}
+          aria-label={`Remove ${expense.name}`}
+          className="rounded p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-500"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </li>
+  );
+}
+
 /* Category card                                                       */
 
 interface CategoryCardProps {
@@ -177,6 +289,7 @@ interface CategoryCardProps {
   isAuthenticated: boolean;
   loading: boolean;
   onAdd: (name: string, amount: number) => void;
+  onEdit: (id: string, name: string, amount: number) => void;
   onRemove: (id: string) => void;
   onRequireAuth: () => void;
 }
@@ -188,6 +301,7 @@ function CategoryCard({
   isAuthenticated,
   loading,
   onAdd,
+  onEdit,
   onRemove,
   onRequireAuth,
 }: CategoryCardProps) {
@@ -298,30 +412,25 @@ function CategoryCard({
           <>
             <ExpenseForm onAddExpense={onAdd} placeholder={placeholder} />
             {expenses.length > 0 && (
-              <ul className="mt-3 space-y-1">
-                {expenses.map((expense) => (
-                  <li
-                    key={expense.id}
-                    className="group flex items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-50"
-                  >
-                    <span className="truncate text-slate-700">
-                      {expense.name}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium tabular-nums text-slate-900">
-                        {gbp(expense.amount)}
-                      </span>
-                      <button
-                        onClick={() => onRemove(expense.id)}
-                        aria-label={`Remove ${expense.name}`}
-                        className="rounded p-1 text-slate-300 transition hover:bg-rose-50 hover:text-rose-500 group-hover:text-slate-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-3 overflow-hidden rounded-xl border border-slate-200">
+                {/* Column headers */}
+                <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  <span className="min-w-0 flex-1">Expense</span>
+                  <span className="w-24 shrink-0 text-right">Amount</span>
+                  <span className="w-14 shrink-0" aria-hidden="true" />
+                </div>
+                {/* Rows */}
+                <ul className="divide-y divide-slate-100">
+                  {expenses.map((expense) => (
+                    <ExpenseRow
+                      key={expense.id}
+                      expense={expense}
+                      onSave={(name, amount) => onEdit(expense.id, name, amount)}
+                      onRemove={() => onRemove(expense.id)}
+                    />
+                  ))}
+                </ul>
+              </div>
             )}
           </>
         )}
@@ -336,7 +445,9 @@ export default function Home() {
   const { isAuthenticated, user, logout } = useAuth();
   const [salary, setSalary] = useState<string>("");
   const [loadingExpenses, setLoadingExpenses] = useState(false);
-  const [authView, setAuthView] = useState<null | "login" | "signup">(null);
+  const [authView, setAuthView] = useState<
+    null | "login" | "signup" | "forgot"
+  >(null);
 
   const [expenses, setExpenses] = useState<CategoryExpenses>({
     fixedCosts: [],
@@ -345,11 +456,17 @@ export default function Home() {
     guiltFree: [],
   });
 
-  // Load expenses when user logs in
+  // True once we've loaded the saved salary for the current user, so the
+  // auto-save effect below doesn't fire before (or during) that load.
+  const salaryHydrated = useRef(false);
+
+  // Load expenses + saved salary when user logs in; reset on logout
   useEffect(() => {
     if (isAuthenticated && user) {
       loadExpenses();
     } else {
+      salaryHydrated.current = false;
+      setSalary("");
       setExpenses({
         fixedCosts: [],
         investments: [],
@@ -361,11 +478,11 @@ export default function Home() {
   }, [isAuthenticated, user]);
 
   async function loadExpenses() {
-    if (!user?.userId) return;
+    if (!user) return;
 
     setLoadingExpenses(true);
     try {
-      const userExpenses = await getUserExpenses(user.userId);
+      const userExpenses = await getUserExpenses();
 
       const categorized: CategoryExpenses = {
         fixedCosts: [],
@@ -375,6 +492,7 @@ export default function Home() {
       };
 
       userExpenses.forEach((expense) => {
+        if (!categorized[expense.category]) return;
         const simpleExpense: Expense = {
           id: expense.id,
           name: expense.name,
@@ -384,12 +502,33 @@ export default function Home() {
       });
 
       setExpenses(categorized);
+
+      // Load the saved monthly salary for this user
+      const savedSalary = await getSalary();
+      setSalary(savedSalary != null ? String(savedSalary) : "");
+      salaryHydrated.current = true;
     } catch (error) {
       console.error("Error loading expenses:", error);
     } finally {
       setLoadingExpenses(false);
     }
   }
+
+  // Auto-save the salary to the user's account (debounced) after edits
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    if (!salaryHydrated.current) return;
+
+    const value = Number(salary) || 0;
+    const timer = setTimeout(() => {
+      saveSalary(value).catch((error) =>
+        console.error("Error saving salary:", error)
+      );
+    }, 600);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salary, isAuthenticated, user]);
 
   const addExpense = async (
     category: CategoryKey,
@@ -407,9 +546,9 @@ export default function Home() {
       [category]: [...prev[category], newExpense],
     }));
 
-    if (isAuthenticated && user?.userId) {
+    if (isAuthenticated && user) {
       try {
-        await saveExpense(user.userId, category, name, amount, newExpense.id);
+        await saveExpense(category, name, amount, newExpense.id);
       } catch (error) {
         console.error("Error saving expense:", error);
         setExpenses((prev) => ({
@@ -421,6 +560,34 @@ export default function Home() {
     }
   };
 
+  const editExpense = async (
+    category: CategoryKey,
+    id: string,
+    name: string,
+    amount: number
+  ) => {
+    const oldExpenses = expenses[category];
+    setExpenses((prev) => ({
+      ...prev,
+      [category]: prev[category].map((expense) =>
+        expense.id === id ? { ...expense, name, amount } : expense
+      ),
+    }));
+
+    if (isAuthenticated && user) {
+      try {
+        await updateExpense(id, name, amount);
+      } catch (error) {
+        console.error("Error updating expense:", error);
+        setExpenses((prev) => ({
+          ...prev,
+          [category]: oldExpenses,
+        }));
+        alert("Failed to update expense. Please try again.");
+      }
+    }
+  };
+
   const removeExpense = async (category: CategoryKey, id: string) => {
     const oldExpenses = expenses[category];
     setExpenses((prev) => ({
@@ -428,9 +595,9 @@ export default function Home() {
       [category]: prev[category].filter((expense) => expense.id !== id),
     }));
 
-    if (isAuthenticated && user?.userId) {
+    if (isAuthenticated && user) {
       try {
-        await deleteExpense(user.userId, id);
+        await deleteExpense(id);
       } catch (error) {
         console.error("Error deleting expense:", error);
         setExpenses((prev) => ({
@@ -714,6 +881,9 @@ export default function Home() {
                   isAuthenticated={isAuthenticated}
                   loading={loadingExpenses}
                   onAdd={(name, amount) => addExpense(meta.key, name, amount)}
+                  onEdit={(id, name, amount) =>
+                    editExpense(meta.key, id, name, amount)
+                  }
                   onRemove={(id) => removeExpense(meta.key, id)}
                   onRequireAuth={() => setAuthView("login")}
                 />
@@ -797,9 +967,15 @@ export default function Home() {
         open={authView === "login"}
         onClose={() => setAuthView(null)}
         onSwitchToSignup={() => setAuthView("signup")}
+        onSwitchToForgot={() => setAuthView("forgot")}
       />
       <Signup
         open={authView === "signup"}
+        onClose={() => setAuthView(null)}
+        onSwitchToLogin={() => setAuthView("login")}
+      />
+      <ForgotPassword
+        open={authView === "forgot"}
         onClose={() => setAuthView(null)}
         onSwitchToLogin={() => setAuthView("login")}
       />

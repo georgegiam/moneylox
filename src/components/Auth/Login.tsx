@@ -13,9 +13,15 @@ interface LoginProps {
   open: boolean;
   onClose: () => void;
   onSwitchToSignup: () => void;
+  onSwitchToForgot: () => void;
 }
 
-export default function Login({ open, onClose, onSwitchToSignup }: LoginProps) {
+export default function Login({
+  open,
+  onClose,
+  onSwitchToSignup,
+  onSwitchToForgot,
+}: LoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -72,7 +78,16 @@ export default function Login({ open, onClose, onSwitchToSignup }: LoginProps) {
         </div>
 
         <div>
-          <label className={labelClass}>Password</label>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label className={labelClass + " mb-0"}>Password</label>
+            <button
+              type="button"
+              onClick={onSwitchToForgot}
+              className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+            >
+              Forgot password?
+            </button>
+          </div>
           <div className="relative">
             <Lock className={fieldIcon} />
             <input

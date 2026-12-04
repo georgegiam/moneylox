@@ -15,6 +15,10 @@ dist-ssr
 # Environment variables
 .env
 
+# Local data backups (contain user data)
+*-backup-*.json
+moneylox-data-readable-*.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
