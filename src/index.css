@@ -36,6 +36,16 @@ body {
   }
 }
 
+/* Prevent iOS Safari from zooming in on focus by keeping the
+   effective font size at 16px for form controls on small screens */
+@media screen and (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Hide number input spinners for a cleaner money field */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
